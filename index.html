@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>Interactive Ribbons</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root {
+      --bg:#0f0f1f;
+      --panel-bg:#1f1f35;
+      --radius:12px;
+      --shadow:0 15px 35px -5px rgba(0,0,0,0.6);
+      --accent:#7c5aff;
+      --track:#2f2f50;
+      --text:#f0f0f8;
+      --muted:#999bb3;
+    }
+    *{box-sizing:border-box;}
+    body {
+      margin:0;
+      font-family: system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height:100vh;
+      display:flex;
+      overflow:hidden;
+    }
+    .ribbons-container {
+      position: relative;
+      flex:1;
+      overflow:hidden;
+    }
+    canvas {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      display:block;
+      pointer-events:none;
+    }
+    .panel {
+      width: 320px;
+      padding: 24px;
+      background: var(--panel-bg);
+      border-radius:16px;
+      margin: 24px;
+      flex-shrink:0;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+      box-shadow: var(--shadow);
+    }
+    .panel h2 {
+      margin:0 0 8px;
+      font-size:1.5rem;
+      font-weight:700;
+    }
+    .control {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      font-size:0.9rem;
+    }
+    .control .label {
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    .value {
+      min-width:40px;
+      text-align:right;
+      font-weight:600;
+    }
+    .slider-wrap {
+      position:relative;
+      display:flex;
+      align-items:center;
+      gap:8px;
+    }
+    input[type=range] {
+      flex:1;
+      appearance:none;
+      height:10px;
+      border-radius:999px;
+      background: var(--track);
+      outline:none;
+      padding:0;
+      margin:0;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      appearance:none;
+      width:18px;
+      height:18px;
+      border-radius:50%;
+      background:#fff;
+      border:3px solid var(--accent);
+      cursor:pointer;
+      margin-top:-4px;
+      box-shadow:0 5px 15px rgba(0,0,0,0.3);
+    }
+    .stepper {
+      display:flex;
+      align-items:center;
+      gap:8px;
+    }
+    .stepper button {
+      background: rgba(255,255,255,0.05);
+      border:none;
+      color: var(--text);
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+      font-size:1rem;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      width:36px;
+      height:36px;
+    }
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 26px;
+    }
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider-toggle {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left:0; right:0; bottom:0;
+      background: #444;
+      transition: .3s;
+      border-radius: 999px;
+    }
+    .slider-toggle:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 4px;
+      bottom: 3px;
+      background: #fff;
+      transition: .3s;
+      border-radius:50%;
+      box-shadow:0 4px 12px rgba(0,0,0,0.3);
+    }
+    input:checked + .slider-toggle {
+      background: var(--accent);
+    }
+    input:checked + .slider-toggle:before {
+      transform: translateX(24px);
+    }
+    .small {
+      font-size:0.75rem;
+      color: var(--muted);
+      margin-top:4px;
+    }
+    .divider {
+      height:1px;
+      background: rgba(255,255,255,0.07);
+      margin:8px 0;
+    }
+    .toggle-btn {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  z-index: 2000;
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: 240px;
+  background: var(--panel-bg);
+  padding: 16px;
+  overflow-y: auto;
+  box-shadow: -2px 0 6px rgba(0,0,0,0.2);
+  transform: translateX(0);
+  transition: transform 0.3s ease;
+  z-index: 1500;
+}
+
+.panel.hidden {
+  transform: translateX(100%);
+}
+
+  </style>
+</head>
+<body>
+  <button id="toggle-panel" class="toggle-btn">닫기</button>
+  <div class="panel" aria-label="Customize">
+    <h2>Customize</h2>
+
+    <div class="control">
+      <div class="label">
+        <div>Count</div>
+      </div>
+      <div class="stepper">
+        <button id="decrease-count" aria-label="Decrease">-</button>
+        <div id="count-value" class="value">1</div>
+        <button id="increase-count" aria-label="Increase">+</button> 
+      </div>
+    </div>
+
+    <div class="control">
+      <div class="label">
+        <div>Thickness</div>
+      </div>
+      <div style="flex:1; display:flex; align-items:center; gap:8px;">
+        <div style="flex:1;" class="slider-wrap">
+          <input type="range" id="thickness" min="5" max="100" step="1" value="30" />
+        </div>
+        <div id="thickness-value" class="value">30</div>
+      </div>
+    </div>
+
+    <div class="control">
+      <div class="label">
+        <div>Speed</div>
+      </div>
+      <div style="flex:1; display:flex; align-items:center; gap:8px;">
+        <div style="flex:1;" class="slider-wrap">
+          <input type="range" id="speed" min="0.1" max="0.99" step="0.01" value="0.6" />
+        </div>
+        <div id="speed-value" class="value">0.60</div>
+      </div>
+    </div>
+
+    <div class="control">
+      <div class="label">
+        <div>Max Age</div>
+      </div>
+      <div style="flex:1; display:flex; align-items:center; gap:8px;">
+        <div style="flex:1;" class="slider-wrap">
+          <input type="range" id="max-age" min="100" max="2000" step="10" value="500" />
+        </div>
+        <div id="max-age-value" class="value">500</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="control">
+      <div class="label">
+        <div>Enable Fade</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="enable-fade" />
+        <span class="slider-toggle"></span>
+      </label>
+    </div>
+
+    <div class="control">
+      <div class="label">
+        <div>Enable Waves</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="enable-waves" checked />
+        <span class="slider-toggle"></span>
+      </label>
+    </div>
+
+    <div class="small">
+      변경된 설정은 실시간으로 반영됩니다.
+    </div>
+  </div>
+
+  <div class="ribbons-container" id="root"></div>
+
+  <script type="module">
+    import { Renderer, Transform, Vec3, Color, Polyline } from 'https://unpkg.com/ogl?module';
+
+    const container = document.getElementById('root');
+
+    // 기본 config (동적으로 UI와 연결)
+  const config = {
+  colors: ['#FF0000'],
+      baseSpring: 0.05,
+      baseFriction: 0.9,
+      baseThickness: 30,
+      offsetFactor: 0.05,
+      maxAge: 900,
+      pointCount: 50,
+      speedMultiplier: 0.6,
+      enableFade: false,
+      enableShaderEffect: false,
+      effectAmplitude: 2,
+      backgroundColor: [0, 0, 0, 0],
+    };
+
+    let lines = [];
+    let renderer, gl, scene;
+    let mouse = new Vec3();
+    const tmp = new Vec3();
+    let lastTime = performance.now();
+    let frameId;
+
+    const vertex = `
+      precision highp float;
+      
+      attribute vec3 position;
+      attribute vec3 next;
+      attribute vec3 prev;
+      attribute vec2 uv;
+      attribute float side;
+      
+      uniform vec2 uResolution;
+      uniform float uDPR;
+      uniform float uThickness;
+      uniform float uTime;
+      uniform float uEnableShaderEffect;
+      uniform float uEffectAmplitude;
+      
+      varying vec2 vUV;
+      
+      vec4 getPosition() {
+          vec4 current = vec4(position, 1.0);
+          vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+          vec2 nextScreen = next.xy * aspect;
+          vec2 prevScreen = prev.xy * aspect;
+          vec2 tangent = normalize(nextScreen - prevScreen);
+          vec2 normal = vec2(-tangent.y, tangent.x);
+          normal /= aspect;
+          normal *= mix(1.0, 0.1, pow(abs(uv.y - 0.5) * 2.0, 2.0));
+          float dist = length(nextScreen - prevScreen);
+          normal *= smoothstep(0.0, 0.02, dist);
+          float pixelWidthRatio = 1.0 / (uResolution.y / uDPR);
+          float pixelWidth = current.w * pixelWidthRatio;
+          normal *= pixelWidth * uThickness;
+          current.xy -= normal * side;
+          if(uEnableShaderEffect > 0.5) {
+            current.xy += normal * sin(uTime + current.x * 10.0) * uEffectAmplitude;
+          }
+          return current;
+      }
+      
+      void main() {
+          vUV = uv;
+          gl_Position = getPosition();
+      }
+    `;
+
+    const fragment = `
+      precision highp float;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uEnableFade;
+      varying vec2 vUV;
+      void main() {
+          float fadeFactor = 1.0;
+          if(uEnableFade > 0.5) {
+              fadeFactor = 1.0 - smoothstep(0.0, 1.0, vUV.y);
+          }
+          gl_FragColor = vec4(uColor, uOpacity * fadeFactor);
+      }
+    `;
+
+    function init() {
+      // 기존 애니메이션 정리
+      if (frameId) cancelAnimationFrame(frameId);
+      lines = [];
+
+      renderer = new Renderer({ dpr: window.devicePixelRatio || 2, alpha: true });
+      gl = renderer.gl;
+
+      // 배경
+      if (Array.isArray(config.backgroundColor) && config.backgroundColor.length === 4) {
+        gl.clearColor(...config.backgroundColor);
+      } else {
+        gl.clearColor(0, 0, 0, 0);
+      }
+
+      gl.canvas.style.position = 'absolute';
+      gl.canvas.style.top = '0';
+      gl.canvas.style.left = '0';
+      gl.canvas.style.width = '100%';
+      gl.canvas.style.height = '100%';
+      container.innerHTML = '';
+      container.appendChild(gl.canvas);
+
+      scene = new Transform();
+
+      resize(); // 크기 맞추기
+
+      const center = (config.colors.length - 1) / 2;
+      config.colors.forEach((color, index) => {
+        const spring = config.baseSpring + (Math.random() - 0.5) * 0.05;
+        const friction = config.baseFriction + (Math.random() - 0.5) * 0.05;
+        const thickness = config.baseThickness + (Math.random() - 0.5) * 3;
+        const mouseOffset = new Vec3(
+          (index - center) * config.offsetFactor + (Math.random() - 0.5) * 0.01,
+          (Math.random() - 0.5) * 0.1,
+          0
+        );
+
+        const line = {
+          spring,
+          friction,
+          mouseVelocity: new Vec3(),
+          mouseOffset,
+        };
+
+        const count = config.pointCount;
+        const points = [];
+        for (let i = 0; i < count; i++) {
+          points.push(new Vec3());
+        }
+        line.points = points;
+
+        line.polyline = new Polyline(gl, {
+          points,
+          vertex,
+          fragment,
+          uniforms: {
+            uColor: { value: new Color(color) },
+            uThickness: { value: thickness },
+            uOpacity: { value: 1.0 },
+            uTime: { value: 0.0 },
+            uEnableShaderEffect: { value: config.enableShaderEffect ? 1.0 : 0.0 },
+            uEffectAmplitude: { value: config.effectAmplitude },
+            uEnableFade: { value: config.enableFade ? 1.0 : 0.0 },
+          },
+        });
+        line.polyline.mesh.setParent(scene);
+        lines.push(line);
+      });
+
+      lastTime = performance.now();
+      update();
+    }
+
+    function resize() {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      renderer && renderer.setSize(width, height);
+      lines.forEach(line => line.polyline && line.polyline.resize());
+    }
+
+    function updateMouse(e) {
+      let x, y;
+      const rect = container.getBoundingClientRect();
+      if (e.changedTouches && e.changedTouches.length) {
+        x = e.changedTouches[0].clientX - rect.left;
+        y = e.changedTouches[0].clientY - rect.top;
+      } else {
+        x = e.clientX - rect.left;
+        y = e.clientY - rect.top;
+      }
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      mouse.set((x / width) * 2 - 1, (y / height) * -2 + 1, 0);
+    }
+
+    function update() {
+      frameId = requestAnimationFrame(update);
+      const currentTime = performance.now();
+      const dt = currentTime - lastTime;
+      lastTime = currentTime;
+
+      const propagationFactor = 0.6; // 리본 전파 속도를 위한 고정값
+
+      lines.forEach(line => {
+        // Speed 슬라이더가 리본의 반응성(spring)에만 영향을 주도록 수정
+        const springForce = line.spring * config.speedMultiplier;
+        tmp.copy(mouse)
+          .add(line.mouseOffset)
+          .sub(line.points[0])
+          .multiply(springForce);
+        line.mouseVelocity.add(tmp).multiply(line.friction);
+        line.points[0].add(line.mouseVelocity);
+
+        for (let i = 1; i < line.points.length; i++) {
+          if (isFinite(config.maxAge) && config.maxAge > 0) {
+            const segmentDelay = config.maxAge / (line.points.length - 1);
+            // Speed 슬라이더 대신 고정된 전파 속도 사용
+            const alpha = Math.min(0.99, (dt * propagationFactor) / segmentDelay);
+            line.points[i].lerp(line.points[i - 1], alpha);
+          } else {
+            line.points[i].lerp(line.points[i - 1], 0.9);
+          }
+        }
+        // 실시간으로 토글/슬라이더 값 반영
+        line.polyline.mesh.program.uniforms.uEnableFade.value = config.enableFade ? 1.0 : 0.0;
+        line.polyline.mesh.program.uniforms.uEnableShaderEffect.value = config.enableShaderEffect ? 1.0 : 0.0;
+        line.polyline.mesh.program.uniforms.uThickness.value = config.baseThickness;
+        line.polyline.mesh.program.uniforms.uTime.value = currentTime * 0.001;
+
+        line.polyline.updateGeometry();
+      });
+
+      renderer && renderer.render({ scene });
+    }
+
+    // 이벤트 바인딩
+    window.addEventListener('resize', resize);
+    container.addEventListener('mousemove', updateMouse);
+    container.addEventListener('touchstart', updateMouse);
+    container.addEventListener('touchmove', updateMouse);
+
+    // UI elements
+    const countValEl = document.getElementById('count-value');
+    const incBtn = document.getElementById('increase-count');
+    const decBtn = document.getElementById('decrease-count');
+    const thicknessSlider = document.getElementById('thickness');
+    const thicknessValue = document.getElementById('thickness-value');
+    const speedSlider = document.getElementById('speed');
+    const speedValue = document.getElementById('speed-value');
+    const maxAgeSlider = document.getElementById('max-age');
+    const maxAgeValue = document.getElementById('max-age-value');
+    const fadeToggle = document.getElementById('enable-fade');
+    const wavesToggle = document.getElementById('enable-waves');
+
+function getRandomHexColor(existingColors = []) {
+  const letters = '0123456789ABCDEF';
+  let color;
+  do {
+    color = '#';
+    for (let i = 0; i < 6; i++) {
+      color += letters[Math.floor(Math.random() * 16)];
+    }
+  } while (existingColors.includes(color)); // 기존 색상과 겹치면 다시 생성
+  return color;
+}
+
+    function updateUIValues() {
+      countValEl.textContent = config.colors.length;
+      thicknessValue.textContent = Math.round(config.baseThickness);
+      speedValue.textContent = config.speedMultiplier.toFixed(2);
+      maxAgeValue.textContent = Math.round(config.maxAge);
+      thicknessSlider.value = config.baseThickness;
+      speedSlider.value = config.speedMultiplier;
+      maxAgeSlider.value = config.maxAge;
+      fadeToggle.checked = config.enableFade;
+      wavesToggle.checked = config.enableShaderEffect;
+    }
+
+    incBtn.addEventListener('click', () => {
+      if (config.colors.length >= 8) return; // 최대 8개 제한
+      const newColor = getRandomHexColor(config.colors); // 중복 없는 랜덤 색상
+      config.colors.push( newColor);
+      updateUIValues();
+      init();
+    });
+
+    decBtn.addEventListener('click', () => {
+      if (config.colors.length <= 1) return;
+      config.colors.pop();
+      updateUIValues();
+      init();
+    });
+
+    thicknessSlider.addEventListener('input', (e) => {
+      config.baseThickness = parseFloat(e.target.value);
+      thicknessValue.textContent = Math.round(config.baseThickness);
+    });
+
+    speedSlider.addEventListener('input', (e) => {
+      config.speedMultiplier = parseFloat(e.target.value);
+      speedValue.textContent = config.speedMultiplier.toFixed(2);
+    });
+
+    maxAgeSlider.addEventListener('input', (e) => {
+      config.maxAge = parseFloat(e.target.value);
+      maxAgeValue.textContent = Math.round(config.maxAge);
+    });
+
+    fadeToggle.addEventListener('change', (e) => {
+      config.enableFade = e.target.checked;
+    });
+
+    wavesToggle.addEventListener('change', (e) => {
+      config.enableShaderEffect = e.target.checked;
+    });
+
+    // 시작
+    updateUIValues();
+    init();
+const panel = document.querySelector('.panel');
+const toggleBtn = document.getElementById('toggle-panel');
+
+toggleBtn.addEventListener('click', () => {
+  panel.classList.toggle('hidden');
+  
+  if (panel.classList.contains('hidden')) {
+    toggleBtn.textContent = '열기';
+  } else {
+    toggleBtn.textContent = '닫기';
+  }
+});
+
+  </script>
+</body>
+</html>
